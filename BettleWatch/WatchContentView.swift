@@ -173,7 +173,7 @@ struct WatchContentView: View {
         case .offline: return "Out of range"
         case .connecting: return "Linking…"
         case .stopping: return "Stopping…"
-        case .off: return ble.isConnected ? "Connected" : "Direct BLE"
+        case .off: return ble.isConnected ? "Connected" : "Ready"
         }
     }
 
@@ -196,7 +196,7 @@ struct WatchContentView: View {
         case .dryBoil, .shutoff: return "Reset"
         case .connecting, .stopping: return "…"
         case .heating, .holding, .cycling: return "Off"
-        case .lifted: return "Lifted"
+        case .lifted: return "On Base"
         case .offline: return "Retry"
         case .off: return "Boil"
         }

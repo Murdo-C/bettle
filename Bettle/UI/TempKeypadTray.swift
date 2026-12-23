@@ -215,7 +215,7 @@ struct TempKeypadTray: View {
             return
         }
         if let num = Int(candidate), num > unit.maxTarget {
-            triggerInvalidShake("Max is \(unit.maxTarget)\(unit.symbol)")
+            triggerInvalidShake("Max \(unit.maxTarget)\(unit.symbol)")
             return
         }
 
@@ -255,11 +255,11 @@ struct BrewGuideTray: View {
     }
 
     private let items: [GuideItem] = [
-        GuideItem(id: "green", title: "Green Tea / Matcha", subtitle: "Avoids bitterness & preserves sweetness", tempC: 80, tempF: 176, icon: "leaf.fill"),
-        GuideItem(id: "oolong", title: "Oolong & White Tea", subtitle: "Opens delicate aromatics", tempC: 85, tempF: 185, icon: "wind"),
-        GuideItem(id: "dark", title: "Dark Roast Coffee", subtitle: "Smooth chocolate body, low astringency", tempC: 90, tempF: 194, icon: "cup.and.saucer.fill"),
-        GuideItem(id: "light", title: "Light Roast Pour-Over", subtitle: "Daily V60 sweet spot", tempC: 94, tempF: 201, icon: "drop.fill"),
-        GuideItem(id: "boil", title: "Black Tea & Herbal", subtitle: "Full extraction at rolling boil", tempC: 100, tempF: 212, icon: "flame.fill")
+        GuideItem(id: "green", title: "Green Tea / Matcha", subtitle: "Sweet green tea", tempC: 80, tempF: 176, icon: "leaf.fill"),
+        GuideItem(id: "oolong", title: "Oolong & White Tea", subtitle: "Delicate floral", tempC: 85, tempF: 185, icon: "wind"),
+        GuideItem(id: "dark", title: "Dark Roast Coffee", subtitle: "Smooth chocolate body", tempC: 90, tempF: 194, icon: "cup.and.saucer.fill"),
+        GuideItem(id: "light", title: "Light Roast Pour-Over", subtitle: "Daily V60", tempC: 94, tempF: 201, icon: "drop.fill"),
+        GuideItem(id: "boil", title: "Black Tea & Herbal", subtitle: "Full rolling boil", tempC: 100, tempF: 212, icon: "flame.fill")
     ]
 
     var body: some View {

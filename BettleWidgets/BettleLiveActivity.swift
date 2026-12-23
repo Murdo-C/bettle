@@ -230,7 +230,7 @@ private struct BettleLockBannerView: View {
                 }
                 Spacer(minLength: 4)
                 Button(intent: ToggleKettleIntent()) {
-                    Text(isFault ? "Reset" : (active || state.phase == .stopping ? "Off" : (state.phase == .lifted ? "Lifted" : "Boil")))
+                    Text(isFault ? "Reset" : (active || state.phase == .stopping ? "Off" : (state.phase == .lifted ? "On Base" : "Boil")))
                         .font(Style.bodySemibold)
                         .foregroundStyle(bannerButtonForeground(active: active))
                         .frame(minWidth: 72, minHeight: Style.touchMin)

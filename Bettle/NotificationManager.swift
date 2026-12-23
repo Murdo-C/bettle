@@ -44,7 +44,7 @@ final class NotificationManager {
         switch kind {
         case .dryBoil:
             content.title = "Bettle stopped a dry boil"
-            content.body = "\(reason). Heater off sent immediately — check the kettle."
+            content.body = "\(reason). Stop sent. Check the kettle."
         case .runaway:
             content.title = "Bettle stopped runaway heat"
             content.body = "\(reason). Heater off sent immediately to prevent overboil."

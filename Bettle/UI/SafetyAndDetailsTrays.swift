@@ -12,33 +12,35 @@ struct SafetyTray: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(bannerBg)
-                        .frame(width: 48, height: 48)
-                    Image(systemName: bannerIcon)
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(bannerFg)
-                }
-                .accessibilityHidden(true)
+            if state.hasBlockingSafetyInterlock || !state.guardEnabled {
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(bannerBg)
+                            .frame(width: 48, height: 48)
+                        Image(systemName: bannerIcon)
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(bannerFg)
+                    }
+                    .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(bannerTitle)
-                        .font(.bettleStyle(.headline, weight: .bold))
-                        .foregroundStyle(BettleColor.ink)
-                    Text(bannerSubtitle)
-                        .font(.bettleStyle(.footnote, weight: .medium))
-                        .foregroundStyle(BettleColor.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(bannerTitle)
+                            .font(.bettleStyle(.headline, weight: .bold))
+                            .foregroundStyle(BettleColor.ink)
+                        Text(bannerSubtitle)
+                            .font(.bettleStyle(.footnote, weight: .medium))
+                            .foregroundStyle(BettleColor.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(BettleColor.surface)
+                )
             }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(BettleColor.surface)
-            )
 
             VStack(spacing: 8) {
                 guardRow(
@@ -59,7 +61,7 @@ struct SafetyTray: View {
 
             Button(action: onLearnMore) {
                 HStack {
-                    Label("How protection works", systemImage: "book.closed.fill")
+                    Text("How Protection Works")
                         .font(.bettleStyle(.subheadline, weight: .bold))
                         .foregroundStyle(BettleColor.ink)
                     Spacer()
@@ -78,7 +80,7 @@ struct SafetyTray: View {
 
             if let fault = state.latchedFault {
                 Button(action: onPrimaryFaultAction) {
-                    Text(fault.isResolvedOff ? "Acknowledge & Reset" : "Retry Stop Now")
+                    Text(fault.isResolvedOff ? "Acknowledge" : "Retry Stop")
                         .font(.bettleStyle(.headline, weight: .bold))
                         .foregroundStyle(BettleColor.dangerOnFill)
                         .frame(maxWidth: .infinity)
@@ -90,7 +92,7 @@ struct SafetyTray: View {
 
                 if !fault.isResolvedOff {
                     Button(action: onRequestManualPhysicalVerify) {
-                        Text("I physically checked the kettle is off")
+                        Text("Confirm Off Manually")
                             .font(.bettleStyle(.footnote, weight: .bold))
                             .foregroundStyle(BettleColor.ink2)
                             .frame(maxWidth: .infinity)
@@ -100,7 +102,7 @@ struct SafetyTray: View {
                 }
             } else if state.stopConfirmation == .unconfirmedCheckKettle {
                 Button(action: onPrimaryFaultAction) {
-                    Text("Retry Stop Now")
+                    Text("Retry Stop")
                         .font(.bettleStyle(.headline, weight: .bold))
                         .foregroundStyle(BettleColor.dangerOnFill)
                         .frame(maxWidth: .infinity)
@@ -110,7 +112,7 @@ struct SafetyTray: View {
                 .buttonStyle(BettlePressStyle(pressedScale: 0.96))
 
                 Button(action: onRequestManualPhysicalVerify) {
-                    Text("I physically checked the kettle is off")
+                    Text("Confirm Off Manually")
                         .font(.bettleStyle(.footnote, weight: .bold))
                         .foregroundStyle(BettleColor.ink2)
                         .frame(maxWidth: .infinity)
@@ -119,7 +121,7 @@ struct SafetyTray: View {
                 .buttonStyle(BettlePressStyle(pressedScale: 0.97))
             } else if state.guardEnabled {
                 Button(action: onRequestDisable) {
-                    Text("Pause Thermistor Auto-Cycle")
+                    Text("Pause Auto-Cycle")
                         .font(.bettleStyle(.subheadline, weight: .bold))
                         .foregroundStyle(BettleColor.dangerBadgeInk)
                         .frame(maxWidth: .infinity)
@@ -130,7 +132,7 @@ struct SafetyTray: View {
                 .buttonStyle(BettlePressStyle(pressedScale: 0.96))
             } else {
                 Button(action: onEnableGuard) {
-                    Text("Turn Auto-Cycle Back On")
+                    Text("Resume Auto-Cycle")
                         .font(.bettleStyle(.headline, weight: .bold))
                         .foregroundStyle(BettleColor.safeOnFill)
                         .frame(maxWidth: .infinity)
@@ -168,11 +170,9 @@ struct SafetyTray: View {
             return "\(fault.reason). \(fault.confirmationDetail)"
         }
         if state.stopConfirmation == .unconfirmedCheckKettle {
-            return "Bluetooth has not confirmed heater off. Check the kettle physically or retry Stop."
+            return "Check the kettle physically or retry Stop."
         }
-        return state.guardEnabled
-            ? "Arms after a 10 s settle above 82 °C, auto-cycling up to 2× across a session before hard shutoff."
-            : "Plunge auto-cycling is paused. Mandatory runaway and dry-kettle cutoffs stay active."
+        return "Hot drops warn only. Dry-kettle and runaway stops stay active."
     }
 
     private func guardRow(icon: String, bg: Color, fg: Color, title: String, detail: String) -> some View {
@@ -213,26 +213,26 @@ struct SafetyLearnTray: View {
                 icon: "arrow.triangle.2.circlepath",
                 bg: BettleColor.warnBadgeBg,
                 fg: BettleColor.warnBadgeInk,
-                title: "Aging-Thermistor Auto-Cycle",
-                body: "If water above 82 °C reports a sudden false drop, Bettle cycles Off → 1.5 s → On up to 2× per boil session (preserved across multi-pour lifts), then hard-stops on a 3rd anomaly."
+                title: "Auto-Cycle",
+                body: "Above 82 °C, a sudden drop cycles power off for 1.5 s up to 2× per boil, then stops."
             )
             bullet(
                 icon: "flame.fill",
                 bg: BettleColor.dangerBadgeBg,
                 fg: BettleColor.dangerBadgeInk,
-                title: "Dry-Kettle & Runaway Cutoff",
-                body: "Fellow specifies a 333 ml minimum fill. Sustained climbs ≥1.45 °C/s (or ≥1.75 °C/s spikes) trigger an immediate latched dry-boil cutoff, and consecutive over-target ≥99 °C readings hard-stop even if auto-cycle is paused."
+                title: "Dry & Runaway Cutoff",
+                body: "Stops immediately on empty-pot climbs (≥1.45 °C/s) or readings ≥99 °C. Keep at least 333 ml."
             )
             bullet(
                 icon: "checkmark.seal.fill",
                 bg: BettleColor.safeBadgeBg,
                 fg: BettleColor.safeBadgeInk,
-                title: "Confirmed Hardware Stop",
-                body: "Bluetooth writes without response are never assumed delivered. Bettle waits for post-command power-off telemetry and never relies on your phone as the sole safety interlock."
+                title: "Confirmed Off",
+                body: "Waits for the kettle to report power off before clearing a stop. Never leave a kettle unattended."
             )
 
             Button(action: onGotIt) {
-                Text("Got it")
+                Text("Done")
                     .font(.bettleStyle(.headline, weight: .bold))
                     .foregroundStyle(BettleColor.invertedInk)
                     .frame(maxWidth: .infinity)
@@ -275,7 +275,7 @@ struct SafetyConfirmDisableTray: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Without thermistor auto-cycling, a sudden false-low reading while hot will only warn you. Mandatory runaway and dry-kettle shutoffs stay active.")
+            Text("Hot sensor drops will warn only, while dry-kettle and runaway stops stay active.")
                 .font(.bettleStyle(.subheadline, weight: .medium))
                 .foregroundStyle(BettleColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -313,7 +313,7 @@ struct SafetyConfirmPhysicalOffTray: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Bluetooth has not confirmed the kettle heater is off. Only clear this safety lock if you have physically looked at the Stagg EKG+ and confirmed it is off.")
+            Text("Check the kettle base directly before clearing this unconfirmed stop.")
                 .font(.bettleStyle(.subheadline, weight: .medium))
                 .foregroundStyle(BettleColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -356,10 +356,10 @@ struct KettleDetailsTray: View {
             VStack(spacing: 6) {
                 detailRow("Kettle", ble.isPreviewMode ? "Debug Preview" : st.deviceName)
                 detailRow("Bluetooth", ble.isConnected ? "Connected" : (st.monitoringLost ? "Link lost" : "Standby"))
-                detailRow("Base", st.onBase ? "Seated on base" : "Lifted")
+                detailRow("Base", st.onBase ? "On base" : "Lifted")
                 detailRow("Hold Switch", st.holdSwitchOn ? (st.phase == .holding ? "On · \(st.formattedHold)" : "On") : "Off")
-                detailRow("Water Fill", st.estimatedFillMl.map { "~\($0) ml" } ?? (st.lastMeasuredFillMl.map { "Last ~\($0) ml" } ?? "Measured on boil"))
-                detailRow("Boot / RSSI", signalSummary)
+                detailRow("Water Fill", st.estimatedFillMl.map { "~\($0) ml" } ?? (st.lastMeasuredFillMl.map { "Last ~\($0) ml" } ?? "On next boil"))
+                detailRow("Wake / Signal", signalSummary)
             }
 
             if !ble.isPreviewMode {
@@ -367,7 +367,7 @@ struct KettleDetailsTray: View {
                     BettleHaptics.primaryAction()
                     ble.forceReconnect()
                 } label: {
-                    Label("Reconnect Bluetooth", systemImage: "arrow.clockwise")
+                    Text("Reconnect")
                         .font(.bettleStyle(.subheadline, weight: .bold))
                         .foregroundStyle(BettleColor.invertedInk)
                         .frame(maxWidth: .infinity)
@@ -380,7 +380,7 @@ struct KettleDetailsTray: View {
                     Button {
                         ble.forgetEnrolledKettle()
                     } label: {
-                        Text("Forget Enrolled Kettle")
+                        Text("Forget Kettle")
                             .font(.bettleStyle(.footnote, weight: .bold))
                             .foregroundStyle(BettleColor.ink2)
                             .frame(maxWidth: .infinity)
@@ -407,17 +407,13 @@ struct KettleDetailsTray: View {
                         .foregroundStyle(BettleColor.emberAccent)
                         .frame(minHeight: 44)
                     } else if !ble.canEnterDebugPreview {
-                        Text("Locked while active")
+                        Text("Available when off")
                             .font(.bettleStyle(.caption, weight: .bold))
                             .foregroundStyle(BettleColor.warnBadgeInk)
                     }
                 }
 
-                if !ble.canEnterDebugPreview && !ble.isPreviewMode {
-                    Text("Debug preview is locked while live kettle state is active, stopping, faulted, or unknown.")
-                        .font(.bettleStyle(.caption, weight: .medium))
-                        .foregroundStyle(BettleColor.ink2)
-                } else {
+                if ble.canEnterDebugPreview || ble.isPreviewMode {
                     VStack(spacing: 8) {
                         HStack(spacing: 8) {
                             previewButton("Boil Ramp", icon: "flame.fill", fg: BettleColor.emberBadgeInk) {

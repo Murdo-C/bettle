@@ -47,7 +47,7 @@ struct ThermalFillCard: View {
             return isLastSessionFill ? "Last · \(unitText)" : unitText
         }
         if state.phase == .heating { return "Estimating…" }
-        return "Est. on boil"
+        return "On next boil"
     }
 
     private var rateLabel: String? {
@@ -141,7 +141,7 @@ struct ThermalFillCard: View {
         let holdIcon: String = state.holdSwitchOn ? "timer" : "timer.circle"
         let holdIconColor: Color = state.holdSwitchOn ? BettleColor.safeBadgeInk : BettleColor.ink2
         let holdTitle: String = state.holdSwitchOn ? "60 min Hold" : "Hold Off"
-        let holdSub: String = state.holdSwitchOn ? "Back switch is on" : "Stops at target"
+        let holdSub: String = state.holdSwitchOn ? "Back switch on" : "Stops at target"
         let rightLabel: String = state.phase.isActive ? "Live heating curve" : "Hold switch"
         let rightValue: String = state.phase.isActive
             ? (rateLabel ?? "Waiting for temperature trend")
@@ -244,12 +244,9 @@ private struct LiveHeatCurveView: View {
         if history.count < 2 {
             VStack(alignment: .leading, spacing: 2) {
                 Spacer(minLength: 0)
-                Text("Tracking…")
+                Text("Measuring…")
                     .font(.bettleStyle(.subheadline, weight: .bold))
                     .foregroundStyle(BettleColor.ink2)
-                Text("Waiting for trend")
-                    .font(.bettleStyle(.caption, weight: .semibold))
-                    .foregroundStyle(BettleColor.ink3)
             }
             .frame(maxWidth: .infinity, alignment: .bottomLeading)
         } else {

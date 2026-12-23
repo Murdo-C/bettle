@@ -880,7 +880,7 @@ extension BettleBLE: CBPeripheralDelegate {
                 #if DEBUG
                 if case .power(true) = ev, self.isPreviewMode {
                     self.exitDebugPreview()
-                    self.showNotice("Live kettle active — exited preview")
+                    self.showNotice("Live kettle active. Exited preview.")
                 }
                 #endif
                 let eff = self.core.onTelemetry(ev, connectionGen: connGen, now: self.now())

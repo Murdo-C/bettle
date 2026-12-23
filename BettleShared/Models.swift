@@ -79,7 +79,7 @@ public enum StopConfirmation: String, Codable, Hashable, Sendable {
         case .none: return nil
         case .stopping: return "Stopping…"
         case .confirmedOff: return "Off confirmed"
-        case .unconfirmedCheckKettle: return "Stop unconfirmed — check kettle"
+        case .unconfirmedCheckKettle: return "Stop unconfirmed. Check kettle."
         }
     }
 }
@@ -91,9 +91,9 @@ public enum FaultKind: String, Codable, Hashable, Sendable {
 
     public var headline: String {
         switch self {
-        case .dryBoil: return "Kettle nearly empty — shutoff sent"
-        case .repeatSensorJump: return "Stopped after repeat sensor jump"
-        case .runaway: return "Stopped — temperature ran past target"
+        case .dryBoil: return "Dry Boil Stop"
+        case .repeatSensorJump: return "Repeat Sensor Jump"
+        case .runaway: return "Runaway Heat Stop"
         }
     }
 }
@@ -130,7 +130,7 @@ public struct LatchedFault: Codable, Equatable, Sendable {
         switch stopConfirmation {
         case .confirmedOff: return "Heater off confirmed by kettle."
         case .stopping: return "Waiting for kettle to confirm power off…"
-        case .unconfirmedCheckKettle: return "Stop unconfirmed over Bluetooth — check the physical kettle."
+        case .unconfirmedCheckKettle: return "Stop unconfirmed. Check the kettle physically."
         case .none: return reason
         }
     }
@@ -162,7 +162,7 @@ public enum GuardArmingState: String, Codable, Equatable, Sendable {
         case .warmingGrace: return "10 s startup settle window"
         case .armed: return "Armed · Watching hot plunges"
         case .cycling: return "Cycling power (1.5 s off)"
-        case .faulted: return "Shutoff latched — confirm off to clear"
+        case .faulted: return "Shutoff locked. Confirm off to clear."
         }
     }
 }
@@ -348,7 +348,7 @@ public struct KettleState: Codable, Equatable, Sendable {
             return stopConfirmation.shortLabel ?? "Stopping…"
         }
         if monitoringLost {
-            return "Bluetooth lost — monitoring paused"
+            return "Connection lost. Monitoring paused."
         }
         switch phase {
         case .cycling:
@@ -379,7 +379,7 @@ public struct KettleState: Codable, Equatable, Sendable {
             if stopConfirmation == .confirmedOff {
                 return "Off confirmed"
             }
-            return onBase ? "Seated on base" : "Lifted off base"
+            return onBase ? "On base" : "Off base"
         case .shutoff, .dryBoil:
             return lastGuardMessage ?? "Safety shutoff"
         }
@@ -393,7 +393,7 @@ public struct KettleState: Codable, Equatable, Sendable {
         switch phase {
         case .connecting, .stopping: return "…"
         case .heating, .holding, .cycling: return "Off"
-        case .lifted: return "Lifted"
+        case .lifted: return "On Base"
         case .offline: return "Retry"
         case .dryBoil, .shutoff: return "Reset"
         case .off: return "Boil"

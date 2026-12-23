@@ -65,9 +65,11 @@ struct KettleHeroCard: View {
                     Text(isPreviewMode ? "Debug Preview" : state.deviceName)
                         .font(.bettleStyle(.subheadline, weight: .bold))
                         .foregroundStyle(BettleColor.ink)
-                    Text(hardwareSubtitle)
-                        .font(.bettleStyle(.caption, weight: .semibold))
-                        .foregroundStyle(state.monitoringLost ? BettleColor.warnBadgeInk : BettleColor.ink2)
+                    if let subtitle = hardwareSubtitle {
+                        Text(subtitle)
+                            .font(.bettleStyle(.caption, weight: .semibold))
+                            .foregroundStyle(state.monitoringLost ? BettleColor.warnBadgeInk : BettleColor.ink2)
+                    }
                 }
 
                 Spacer(minLength: 8)
@@ -168,11 +170,10 @@ struct KettleHeroCard: View {
         }
     }
 
-    private var hardwareSubtitle: String {
-        if isPreviewMode { return "Simulated · Hardware idle" }
-        if state.monitoringLost { return "Bluetooth disconnected" }
-        if isConnected { return "Bluetooth linked" }
-        return "Standby · Fast wake on boil"
+    private var hardwareSubtitle: String? {
+        if isPreviewMode { return "Simulated" }
+        if state.monitoringLost { return "Link lost" }
+        return nil
     }
 
     /// Honest VoiceOver readout distinguishing confirmed stop from unconfirmed fault!

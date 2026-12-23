@@ -247,18 +247,21 @@ struct TrayHost<Content: View>: View {
             .contentShape(Rectangle())
             .gesture(dismissDragGesture, including: needsScroll ? .all : .none)
 
-            if needsScroll {
+            let maxBodyHeight = max(220, maxCardHeight - 108)
+            ViewThatFits(in: .vertical) {
+                trayBody(for: route)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .clipped()
+
                 ScrollView {
                     trayBody(for: route)
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: max(220, maxCardHeight - 108))
+                .frame(height: maxBodyHeight)
                 .clipped()
-            } else {
-                trayBody(for: route)
-                    .clipped()
             }
+            .frame(maxHeight: maxBodyHeight)
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)

@@ -29,8 +29,8 @@ struct KettleActionDock: View {
         case .holding: return "Turn Off"
         case .cycling: return "Turn Off"
         case .shutoff, .dryBoil: return "Acknowledge"
-        case .lifted: return "Kettle Lifted"
-        case .offline: return "Retry Boil \(state.targetTemp)\(state.unit.shortSymbol)"
+        case .lifted: return "Place on Base"
+        case .offline: return "Retry Boil \(state.targetTemp)\(state.unit.symbol)"
         }
     }
 

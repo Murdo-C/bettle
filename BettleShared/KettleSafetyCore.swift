@@ -1153,7 +1153,7 @@ public struct KettleSafetyCore: Sendable {
         case .warnOnly(let reason, let delta):
             state.lastJumpDelta = delta
             state.lastGuardMessage = reason
-            return [.showToast("Sensor jump: \(reason)"), .haptic(.warning), .persist(forceWidget: true)]
+            return [.showToast(reason), .haptic(.warning), .persist(forceWidget: true)]
 
         case .cycleKettle(let reason, let delta, let cycleNum):
             // Double-check Stop dominance before ever scheduling a cycle resume!
