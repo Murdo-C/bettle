@@ -47,6 +47,13 @@ enum TrayRoute: Equatable, Hashable {
         case .safetyConfirmDisable, .safetyConfirmPhysicalOff: return BettleColor.dangerBadgeBg
         }
     }
+
+    var canOverflowCompact: Bool {
+        switch self {
+        case .keypad, .brewGuide, .kettleDetails: return true
+        default: return false
+        }
+    }
 }
 
 @MainActor
@@ -137,7 +144,7 @@ struct TrayHost<Content: View>: View {
                         .accessibilityHidden(true)
 
                     if let route = router.current {
-                        let needsScroll = geo.size.height < 700 || dynamicTypeSize.isAccessibilitySize
+                        let needsScroll = dynamicTypeSize.isAccessibilitySize || (geo.size.height < 700 && route.canOverflowCompact)
                         trayCard(for: route, maxCardHeight: geo.size.height * 0.84, needsScroll: needsScroll)
                             .padding(.horizontal, 12)
                             .padding(.bottom, 10)
@@ -247,21 +254,18 @@ struct TrayHost<Content: View>: View {
             .contentShape(Rectangle())
             .gesture(dismissDragGesture, including: needsScroll ? .all : .none)
 
-            let maxBodyHeight = max(220, maxCardHeight - 108)
-            ViewThatFits(in: .vertical) {
-                trayBody(for: route)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .clipped()
-
+            if needsScroll {
                 ScrollView {
                     trayBody(for: route)
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: maxBodyHeight)
+                .frame(maxHeight: max(220, maxCardHeight - 108))
                 .clipped()
+            } else {
+                trayBody(for: route)
+                    .clipped()
             }
-            .frame(maxHeight: maxBodyHeight)
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
