@@ -1,0 +1,12 @@
+// Public default build settings (placeholder bundle ID and empty team).
+// Copy Config/LocalSigning.xcconfig.example to Config/LocalSigning.xcconfig
+// and set your Apple Developer Team ID and bundle identifier to sign for a device.
+
+BETTLE_TEAM_ID =
+BETTLE_BUNDLE_ID = com.example.bettle
+BETTLE_APP_GROUP = group.$(BETTLE_BUNDLE_ID)
+
+// Optional gitignored local override (never committed or published).
+#include? "LocalSigning.xcconfig"
+
+DEVELOPMENT_TEAM = $(BETTLE_TEAM_ID)

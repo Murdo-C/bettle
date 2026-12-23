@@ -1,0 +1,5 @@
+// Copy this file to Config/LocalSigning.xcconfig (gitignored) and fill in your values.
+// Find your 10-character Team ID in Xcode -> Settings -> Accounts.
+
+BETTLE_TEAM_ID = YOUR_TEAM_ID
+BETTLE_BUNDLE_ID = com.yourname.bettle

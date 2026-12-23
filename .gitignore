@@ -1,0 +1,6 @@
+DerivedData.noindex/
+.DS_Store
+*.xcuserdata/
+xcuserdata/
+*.xcuserstate
+Config/LocalSigning.xcconfig
