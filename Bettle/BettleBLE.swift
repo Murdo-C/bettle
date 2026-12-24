@@ -5,6 +5,41 @@ import WidgetKit
 import UIKit
 import OSLog
 
+public enum KettleIntentOutcome: Sendable, Equatable {
+    case heating(target: Int, unit: TempUnit, confirmed: Bool)
+    case holding(target: Int, unit: TempUnit)
+    case stoppedConfirmed
+    case stopUnconfirmed
+    case acknowledged
+    case lifted
+    case safetyLocked
+    case bluetoothOff
+    case offline(deviceName: String)
+
+    public var dialogText: String {
+        switch self {
+        case .heating(let target, let unit, _):
+            return "Heating kettle to \(target)\(unit.symbol)."
+        case .holding(let target, let unit):
+            return "Kettle is holding at \(target)\(unit.symbol)."
+        case .stoppedConfirmed:
+            return "Kettle turned off."
+        case .stopUnconfirmed:
+            return "Stop sent, but not confirmed. Check the kettle."
+        case .acknowledged:
+            return "Safety alert cleared."
+        case .lifted:
+            return "Place the kettle back on its base first."
+        case .safetyLocked:
+            return "Safety stop is active. Open Bettle to clear it."
+        case .bluetoothOff:
+            return "Bluetooth is off."
+        case .offline(let name):
+            return "Couldn't reach \(name)."
+        }
+    }
+}
+
 private struct MainQueueBox<T>: @unchecked Sendable {
     let value: T
     init(_ value: T) { self.value = value }
@@ -60,6 +95,7 @@ public final class BettleBLE: NSObject {
 
     private var bootStartedAt: CFAbsoluteTime?
     private var btReadyContinuations: [CheckedContinuation<Bool, Never>] = []
+    private var stateChangeWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var lastWidgetReloadAt: Date = .distantPast
     private var lastWidgetReloadPhase: KettlePhase?
     private var lastWidgetReloadTarget: Int?
@@ -119,39 +155,142 @@ public final class BettleBLE: NSObject {
     }
 
     @discardableResult
-    public func performIntentPrimaryAction() async -> Bool {
+    public func performIntentPrimaryAction() async -> KettleIntentOutcome {
         NotificationManager.shared.requestPermissionIfNeeded()
         idleDisconnectTask?.cancel()
         guard await waitForBluetoothReady(timeoutSeconds: 4.0) else {
             apply(core.onBluetoothUnavailable())
-            return false
+            return .bluetoothOff
+        }
+
+        if let fault = core.state.latchedFault, fault.isResolvedOff {
+            let effects = core.requestPrimaryAction(now: now())
+            apply(effects)
+            return .acknowledged
+        }
+        if core.state.hasBlockingSafetyInterlock || core.state.phase.isActive || core.state.phase == .connecting || core.state.phase == .stopping {
+            return await turnOffForIntent()
+        }
+        if core.state.phase == .lifted {
+            let effects = core.requestPrimaryAction(now: now())
+            apply(effects)
+            return .lifted
+        }
+        return await boilForIntent()
+    }
+
+    @discardableResult
+    public func boilForIntent(targetTemp: Int? = nil) async -> KettleIntentOutcome {
+        NotificationManager.shared.requestPermissionIfNeeded()
+        idleDisconnectTask?.cancel()
+        guard await waitForBluetoothReady(timeoutSeconds: 4.0) else {
+            apply(core.onBluetoothUnavailable())
+            return .bluetoothOff
         }
         bootStartedAt = CFAbsoluteTimeGetCurrent()
-        let effects = core.requestPrimaryAction(now: now())
+        let prevGen = core.commandGeneration
+        let effects = core.requestBoil(targetOverride: targetTemp, now: now())
         apply(effects)
-        return true
+
+        // Rejected immediately by safety lock or lifted state
+        if core.commandGeneration == prevGen {
+            if core.state.latchedFault != nil || core.state.hasUnresolvedStop {
+                return .safetyLocked
+            }
+            if core.state.phase == .lifted || !core.state.onBase {
+                return .lifted
+            }
+            return .offline(deviceName: core.state.deviceName)
+        }
+
+        let myGen = core.commandGeneration
+        let overallDeadline = Date().addingTimeInterval(8.5)
+        var postWriteDeadline: Date? = nil
+
+        while Date() < overallDeadline {
+            if core.commandGeneration != myGen { break }
+            if core.state.hasBlockingSafetyInterlock { return .safetyLocked }
+            if core.state.phase == .lifted { return .lifted }
+            if core.state.phase == .offline { return .offline(deviceName: core.state.deviceName) }
+            if core.state.phase == .holding {
+                return .holding(target: core.state.targetTemp, unit: core.state.unit)
+            }
+            if core.observedOnInCurrentCommand {
+                if core.targetPendingSync {
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+                return .heating(target: core.state.targetTemp, unit: core.state.unit, confirmed: true)
+            }
+            if core.onWriteDispatchedGen == myGen {
+                if postWriteDeadline == nil {
+                    postWriteDeadline = min(overallDeadline, Date().addingTimeInterval(1.5))
+                }
+                if let pwd = postWriteDeadline, Date() >= pwd {
+                    return .heating(target: core.state.targetTemp, unit: core.state.unit, confirmed: false)
+                }
+                await waitForNextStateChange(until: postWriteDeadline ?? overallDeadline)
+            } else {
+                await waitForNextStateChange(until: overallDeadline)
+            }
+        }
+
+        if core.state.hasBlockingSafetyInterlock { return .safetyLocked }
+        if core.state.phase == .lifted { return .lifted }
+        if core.state.phase == .holding {
+            return .holding(target: core.state.targetTemp, unit: core.state.unit)
+        }
+        if core.observedOnInCurrentCommand || core.onWriteDispatchedGen == myGen {
+            return .heating(target: core.state.targetTemp, unit: core.state.unit, confirmed: core.observedOnInCurrentCommand)
+        }
+        return .offline(deviceName: core.state.deviceName)
+    }
+
+    @discardableResult
+    public func turnOffForIntent() async -> KettleIntentOutcome {
+        idleDisconnectTask?.cancel()
+        guard await waitForBluetoothReady(timeoutSeconds: 4.0) else {
+            apply(core.onBluetoothUnavailable())
+            return .bluetoothOff
+        }
+        let effects = core.requestStop(forceWireConfirm: true, now: now())
+        apply(effects)
+
+        let myGen = core.commandGeneration
+        let deadline = Date().addingTimeInterval(8.5)
+        while Date() < deadline {
+            if core.commandGeneration != myGen { break }
+            if core.state.stopConfirmation == .confirmedOff || (core.state.phase == .off && !core.state.hasUnresolvedStop) {
+                return .stoppedConfirmed
+            }
+            if core.state.stopConfirmation == .unconfirmedCheckKettle {
+                return .stopUnconfirmed
+            }
+            if core.state.phase == .offline {
+                return .offline(deviceName: core.state.deviceName)
+            }
+            await waitForNextStateChange(until: deadline)
+        }
+
+        if core.state.stopConfirmation == .confirmedOff || (core.state.phase == .off && !core.state.hasUnresolvedStop) {
+            return .stoppedConfirmed
+        }
+        if core.state.phase == .offline {
+            return .offline(deviceName: core.state.deviceName)
+        }
+        return .stopUnconfirmed
     }
 
     @discardableResult
     public func boil(targetTemp: Int? = nil) async -> Bool {
-        NotificationManager.shared.requestPermissionIfNeeded()
-        idleDisconnectTask?.cancel()
-        guard await waitForBluetoothReady(timeoutSeconds: 4.0) else {
-            apply(core.onBluetoothUnavailable())
-            return false
+        switch await boilForIntent(targetTemp: targetTemp) {
+        case .heating, .holding: return true
+        default: return false
         }
-        bootStartedAt = CFAbsoluteTimeGetCurrent()
-        let effects = core.requestBoil(targetOverride: targetTemp, now: now())
-        apply(effects)
-        return core.requestedPower
     }
 
     @discardableResult
     public func turnOff() async -> Bool {
-        idleDisconnectTask?.cancel()
-        let effects = core.requestStop(now: now())
-        apply(effects)
-        return true
+        await turnOffForIntent() == .stoppedConfirmed
     }
 
     public func setTargetTemp(_ newTemp: Int) {
@@ -322,6 +461,7 @@ public final class BettleBLE: NSObject {
         liveState = next
         liveTempHistory = core.tempHistory
         isConnected = core.isConnected
+        notifyStateChangeWaiters()
     }
 
     // MARK: - Fast BLE Connect (Gate 8 Enrolled Identity Filtering)
@@ -343,10 +483,11 @@ public final class BettleBLE: NSObject {
             options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
         )
 
-        // 3. Cached-UUID fallback at 450 ms (background / locked screen resilience)
+        // 3. Cached-UUID fallback (faster in background / locked Siri launches where BLE scanning is throttled)
         if let idStr = core.state.cachedPeripheralID, let uuid = UUID(uuidString: idStr) {
+            let fallbackMs = isForeground ? 450 : 200
             cachedFallbackTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(450))
+                try? await Task.sleep(for: .milliseconds(fallbackMs))
                 guard let self, !Task.isCancelled, !self.isConnected, self.peripheral == nil else { return }
                 if let cached = self.central.retrievePeripherals(withIdentifiers: [uuid]).first {
                     self.connectTo(cached)
@@ -418,6 +559,29 @@ public final class BettleBLE: NSObject {
         let list = btReadyContinuations
         btReadyContinuations.removeAll()
         list.forEach { $0.resume(returning: ok) }
+    }
+
+    private func notifyStateChangeWaiters() {
+        guard !stateChangeWaiters.isEmpty else { return }
+        let waiters = Array(stateChangeWaiters.values)
+        stateChangeWaiters.removeAll()
+        for cont in waiters {
+            cont.resume()
+        }
+    }
+
+    private func waitForNextStateChange(until deadline: Date) async {
+        let remaining = deadline.timeIntervalSinceNow
+        guard remaining > 0 else { return }
+        let id = UUID()
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            stateChangeWaiters[id] = cont
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(max(50, Int((remaining * 1000.0).rounded()))))
+                guard let self, let pending = self.stateChangeWaiters.removeValue(forKey: id) else { return }
+                pending.resume()
+            }
+        }
     }
 
     private func scheduleIdleDisconnectIfNeeded() {

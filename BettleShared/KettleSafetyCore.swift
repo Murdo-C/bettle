@@ -67,6 +67,7 @@ public struct KettleSafetyCore: Sendable {
     public private(set) var observedBaseOnCurrentLink: Bool = false
     public private(set) var targetPendingSync: Bool = false
     public private(set) var pendingIntent: PendingIntent = .none
+    public private(set) var onWriteDispatchedGen: UInt64? = nil
 
     // Wire confirmation guards (Gate 3)
     private var offWriteDispatchedGen: UInt64? = nil
@@ -185,6 +186,7 @@ public struct KettleSafetyCore: Sendable {
         stopInhibitionActive = false
         requestedPower = true
         observedOnInCurrentCommand = false
+        onWriteDispatchedGen = nil
         offWriteDispatchedGen = nil
         offWriteDispatchedConnGen = nil
         wasHeatingBeforeHolding = true
@@ -247,13 +249,14 @@ public struct KettleSafetyCore: Sendable {
     }
 
     /// Gate 1 & Gate 3: Authoritative Stop. Immediately inhibits all future ON paths until a fresh user Boil.
-    public mutating func requestStop(now: TimeInterval) -> [Effect] {
+    public mutating func requestStop(forceWireConfirm: Bool = false, now: TimeInterval) -> [Effect] {
         commandGeneration &+= 1
         let gen = commandGeneration
         stopInhibitionActive = true
         requestedPower = false
         observedOnInCurrentCommand = false
         wasHeatingBeforeHolding = false
+        onWriteDispatchedGen = nil
         offWriteDispatchedGen = nil
         offWriteDispatchedConnGen = nil
         heatEstimator.reset()
@@ -271,7 +274,7 @@ public struct KettleSafetyCore: Sendable {
         ]
         pendingGuardCycle = nil
 
-        let needsWireConfirm = observedHardwarePower || powerMayHaveReachedHardware || state.latchedFault != nil
+        let needsWireConfirm = forceWireConfirm || observedHardwarePower || powerMayHaveReachedHardware || state.latchedFault != nil
 
         // If hardware was never energized (e.g. cancelled during cold connect before ON was sent) -> immediate clean Off!
         if !needsWireConfirm {
@@ -578,6 +581,9 @@ public struct KettleSafetyCore: Sendable {
         if powerOn {
             powerMayHaveReachedHardware = true
             lastBoilDispatchedAt = now
+            if commandGen == commandGeneration {
+                onWriteDispatchedGen = commandGen
+            }
         } else if commandGen == commandGeneration {
             offWriteDispatchedGen = commandGen
             offWriteDispatchedConnGen = connectionGen
@@ -1181,6 +1187,7 @@ public struct KettleSafetyCore: Sendable {
         stopInhibitionActive = true
         requestedPower = false
         observedOnInCurrentCommand = false
+        onWriteDispatchedGen = nil
         offWriteDispatchedGen = nil
         offWriteDispatchedConnGen = nil
         heatEstimator.reset()

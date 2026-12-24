@@ -390,4 +390,25 @@ struct BettleTests {
         #expect(SmartStackSchedule.activeWindow(at: morning, calendar: cal) != nil)
         #expect(SmartStackSchedule.activeWindow(at: outside, calendar: cal) == nil)
     }
+
+    @Test("Siri Stop forceWireConfirm connects and confirms OFF even on cold launch")
+    func siriStopForceWireConfirmConnectsCold() {
+        var core = KettleSafetyCore(initialState: KettleState())
+        let eff = core.requestStop(forceWireConfirm: true, now: 100)
+        #expect(core.state.phase == .stopping)
+        #expect(core.state.stopConfirmation == .stopping)
+        #expect(eff.contains { if case .connect = $0 { return true }; return false })
+
+        _ = core.onConnected(peripheralID: "UUID-1", name: "FELLOW0000", rssi: -55)
+        let ready = core.onCharacteristicReady(connectionGen: core.connectionGeneration)
+        #expect(ready.contains { if case .writeIdentify = $0 { return true }; return false })
+
+        let post = core.onTimerFired(kind: .postIdentifyAction, generation: core.commandGeneration, now: 101)
+        #expect(post.contains { if case .writePower(false, _, _) = $0 { return true }; return false })
+        core.onWriteDispatched(powerOn: false, commandGen: core.commandGeneration, connectionGen: core.connectionGeneration, now: 101)
+
+        _ = core.onTelemetry(.power(false), connectionGen: core.connectionGeneration, now: 101.2)
+        #expect(core.state.stopConfirmation == .confirmedOff)
+        #expect(core.state.phase == .off)
+    }
 }
