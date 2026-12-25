@@ -39,6 +39,7 @@ public struct KettleSafetyCore: Sendable {
         case cancelTimer(TimerKind)
         case haptic(HapticKind)
         case notifyReady(targetTemp: Int, unit: TempUnit, holdOn: Bool)
+        case clearReadyNotification
         case notifyFault(kind: FaultKind, reason: String, cyclesCompleted: Int)
         case safetyEventTriggered
         case showToast(String)
@@ -74,7 +75,7 @@ public struct KettleSafetyCore: Sendable {
     private var offWriteDispatchedConnGen: UInt64? = nil
     private var stopRetriesRemaining: Int = 0
     private var lastBoilDispatchedAt: TimeInterval = 0
-    private var wasHeatingBeforeHolding: Bool = false
+    private var readyNotifiedThisSession: Bool = false
 
     // Logical session tracking across pours & temporary reconnects (Gate 5)
     private var logicalSessionActive: Bool = false
@@ -189,13 +190,14 @@ public struct KettleSafetyCore: Sendable {
         onWriteDispatchedGen = nil
         offWriteDispatchedGen = nil
         offWriteDispatchedConnGen = nil
-        wasHeatingBeforeHolding = true
 
         // Start a brand-new logical session only if previous session cleanly ended (Gate 5)
         if !logicalSessionActive {
             logicalSessionActive = true
+            readyNotifiedThisSession = false
             sensorGuard.beginFreshSession(now: now)
             state.cyclesUsedThisSession = 0
+            effects.append(.clearReadyNotification)
         } else {
             sensorGuard.resumeWindow(now: now, graceSeconds: SensorGuard.armingGraceSeconds)
         }
@@ -255,7 +257,7 @@ public struct KettleSafetyCore: Sendable {
         stopInhibitionActive = true
         requestedPower = false
         observedOnInCurrentCommand = false
-        wasHeatingBeforeHolding = false
+        readyNotifiedThisSession = false
         onWriteDispatchedGen = nil
         offWriteDispatchedGen = nil
         offWriteDispatchedConnGen = nil
@@ -270,6 +272,7 @@ public struct KettleSafetyCore: Sendable {
             .cancelTimer(.stopRetry),
             .cancelTimer(.stopReIdentify),
             .cancelTimer(.stopConfirmWatchdog),
+            .clearReadyNotification,
             .haptic(.primary)
         ]
         pendingGuardCycle = nil
@@ -396,11 +399,16 @@ public struct KettleSafetyCore: Sendable {
     /// Gate 7: Canonical versioned target update (no stale captured target overrides!).
     public mutating func requestTarget(_ newTemp: Int) -> [Effect] {
         let clamped = max(state.unit.minTarget, min(state.unit.maxTarget, newTemp))
+        let raisedWhileHolding = (state.phase == .holding && clamped > state.targetTemp)
         state.targetTemp = clamped
         targetVersion &+= 1
         targetPendingSync = true
 
         var effects: [Effect] = [.persist(forceWidget: true)]
+        if raisedWhileHolding {
+            readyNotifiedThisSession = false
+            effects.append(.clearReadyNotification)
+        }
         if isConnected && hasIdentifiedOnCurrentLink {
             effects.append(.writeTarget(temp: clamped, unit: state.unit, targetVersion: targetVersion, connectionGen: connectionGeneration))
         }
@@ -861,7 +869,6 @@ public struct KettleSafetyCore: Sendable {
                     let wasLiftedPour = (state.phase == .lifted && logicalSessionActive)
                     state.phase = .heating
                     state.wasActiveBeforeLift = false
-                    wasHeatingBeforeHolding = true
                     heatEstimator.reset()
                     state.estimatedFillMl = nil
                     state.isLowWaterCaution = false
@@ -872,10 +879,12 @@ public struct KettleSafetyCore: Sendable {
 
                     if !logicalSessionActive {
                         logicalSessionActive = true
+                        readyNotifiedThisSession = false
                         sensorGuard.beginFreshSession(now: now)
                         state.cyclesUsedThisSession = 0
+                        effects.append(.clearReadyNotification)
                     } else if wasLiftedPour {
-                        // Gate 5: Preserve cyclesUsed across multi-pour lift & resume!
+                        // Gate 5: Preserve cyclesUsed and readyNotifiedThisSession across multi-pour lift & resume!
                         sensorGuard.resumeWindow(now: now, graceSeconds: SensorGuard.postCycleGraceSeconds)
                     } else {
                         sensorGuard.resumeWindow(now: now, graceSeconds: SensorGuard.armingGraceSeconds)
@@ -907,8 +916,10 @@ public struct KettleSafetyCore: Sendable {
                 if state.onBase {
                     // Clean off while seated on base ends logical session
                     logicalSessionActive = false
+                    readyNotifiedThisSession = false
                     sensorGuard.endSession()
                     state.cyclesUsedThisSession = 0
+                    effects.append(.clearReadyNotification)
                 }
                 // If lifted (off base during a pour!), keep logicalSessionActive = true so cycle budget survives!
                 if state.phase != .off && state.phase != .lifted {
@@ -1032,15 +1043,15 @@ public struct KettleSafetyCore: Sendable {
             }
             if holding && state.phase != .holding {
                 state.phase = .holding
-                if wasHeatingBeforeHolding {
-                    wasHeatingBeforeHolding = false
+                if !readyNotifiedThisSession {
+                    readyNotifiedThisSession = true
                     effects.append(.notifyReady(targetTemp: state.targetTemp, unit: state.unit, holdOn: state.holdSwitchOn))
                     effects.append(.haptic(.success))
                 }
                 effects.append(.persist(forceWidget: true))
             } else if !holding && state.phase == .holding {
+                // Hold top-up pulse: never reset readyNotifiedThisSession so Hold doesn't re-notify!
                 state.phase = .heating
-                wasHeatingBeforeHolding = true
                 effects.append(.persist(forceWidget: true))
             }
 
@@ -1069,6 +1080,7 @@ public struct KettleSafetyCore: Sendable {
                 effects.append(.cancelTimer(.boilRetry))
                 effects.append(.cancelTimer(.guardCycleDebounce))
                 effects.append(.cancelTimer(.guardCycleResume))
+                effects.append(.clearReadyNotification)
                 heatEstimator.reset()
                 // Clear current session fill so old fill isn't displayed as live during/after pour
                 state.estimatedFillMl = nil
@@ -1187,6 +1199,7 @@ public struct KettleSafetyCore: Sendable {
         stopInhibitionActive = true
         requestedPower = false
         observedOnInCurrentCommand = false
+        readyNotifiedThisSession = false
         onWriteDispatchedGen = nil
         offWriteDispatchedGen = nil
         offWriteDispatchedConnGen = nil
@@ -1222,6 +1235,7 @@ public struct KettleSafetyCore: Sendable {
             .cancelTimer(.stopRetry),
             .cancelTimer(.stopReIdentify),
             .cancelTimer(.stopConfirmWatchdog),
+            .clearReadyNotification,
             .safetyEventTriggered,
             .haptic(.error),
             .notifyFault(kind: kind, reason: reason, cyclesCompleted: cyclesCompleted)

@@ -411,4 +411,45 @@ struct BettleTests {
         #expect(core.state.stopConfirmation == .confirmedOff)
         #expect(core.state.phase == .off)
     }
+
+    @Test("Ready notification fires at most once per boil, survives Hold/pours, and clears on lift or stop")
+    func readyNotificationFiresOncePerBoilAndClearsOnLiftOrStop() {
+        var core = KettleSafetyCore(initialState: KettleState())
+        _ = core.onConnected(peripheralID: "UUID-1", name: "FELLOW0000", rssi: -55)
+        _ = core.onCharacteristicReady(connectionGen: core.connectionGeneration)
+        _ = core.onTelemetry(.onBase(true), connectionGen: core.connectionGeneration, now: 10)
+        _ = core.requestBoil(targetOverride: 94, now: 11)
+        core.onWriteDispatched(powerOn: true, commandGen: core.commandGeneration, connectionGen: core.connectionGeneration, now: 11)
+        _ = core.onTelemetry(.power(true), connectionGen: core.connectionGeneration, now: 11.2)
+
+        // 1. First arrival at target -> exactly 1 ready notification
+        let firstHold = core.onTelemetry(.isHolding(true), connectionGen: core.connectionGeneration, now: 60)
+        #expect(firstHold.filter { if case .notifyReady = $0 { return true }; return false }.count == 1)
+
+        // 2. Hold top-up dip & return -> 0 ready notifications
+        _ = core.onTelemetry(.isHolding(false), connectionGen: core.connectionGeneration, now: 75)
+        let holdTopUp = core.onTelemetry(.isHolding(true), connectionGen: core.connectionGeneration, now: 82)
+        #expect(holdTopUp.filter { if case .notifyReady = $0 { return true }; return false }.isEmpty)
+
+        // 3. Multi-pour lift -> clears delivered ready banner; reseat & return to hold -> 0 ready notifications
+        let lift = core.onTelemetry(.onBase(false), connectionGen: core.connectionGeneration, now: 90)
+        #expect(lift.contains(.clearReadyNotification))
+        _ = core.onTelemetry(.power(false), connectionGen: core.connectionGeneration, now: 90.2)
+        _ = core.onTelemetry(.onBase(true), connectionGen: core.connectionGeneration, now: 105)
+        _ = core.onTelemetry(.power(true), connectionGen: core.connectionGeneration, now: 105.3)
+        let pourReturn = core.onTelemetry(.isHolding(true), connectionGen: core.connectionGeneration, now: 112)
+        #expect(pourReturn.filter { if case .notifyReady = $0 { return true }; return false }.isEmpty)
+
+        // 4. Clean stop -> clears banner and ends session; brand-new boil notifies once again
+        let stop = core.requestStop(now: 130)
+        #expect(stop.contains(.clearReadyNotification))
+        core.onWriteDispatched(powerOn: false, commandGen: core.commandGeneration, connectionGen: core.connectionGeneration, now: 130.1)
+        _ = core.onTelemetry(.power(false), connectionGen: core.connectionGeneration, now: 130.3)
+
+        _ = core.requestBoil(targetOverride: 94, now: 200)
+        core.onWriteDispatched(powerOn: true, commandGen: core.commandGeneration, connectionGen: core.connectionGeneration, now: 200)
+        _ = core.onTelemetry(.power(true), connectionGen: core.connectionGeneration, now: 200.2)
+        let secondBoil = core.onTelemetry(.isHolding(true), connectionGen: core.connectionGeneration, now: 260)
+        #expect(secondBoil.filter { if case .notifyReady = $0 { return true }; return false }.count == 1)
+    }
 }

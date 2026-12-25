@@ -5,6 +5,7 @@ import OSLog
 @MainActor
 final class NotificationManager {
     static let shared = NotificationManager()
+    private static let readyIdentifier = "bettle.ready"
     private let logger = Logger(subsystem: SharedStore.baseBundleID, category: "Notify")
     private var requested = false
 
@@ -31,15 +32,22 @@ final class NotificationManager {
         content.interruptionLevel = .timeSensitive
 
         let req = UNNotificationRequest(
-            identifier: "bettle.ready.\(Int(Date().timeIntervalSince1970))",
+            identifier: Self.readyIdentifier,
             content: content,
             trigger: nil
         )
         UNUserNotificationCenter.current().add(req)
     }
 
+    func clearReadyNotifications() {
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: [Self.readyIdentifier])
+        center.removePendingNotificationRequests(withIdentifiers: [Self.readyIdentifier])
+    }
+
     /// Truthful fault notifications sourced directly from `FaultKind` (never assumes 2 auto-cycles on runaway!).
     func notifyFault(kind: FaultKind, reason: String, cyclesCompleted: Int) {
+        clearReadyNotifications()
         let content = UNMutableNotificationContent()
         switch kind {
         case .dryBoil:
@@ -58,7 +66,7 @@ final class NotificationManager {
         content.interruptionLevel = .timeSensitive
 
         let req = UNNotificationRequest(
-            identifier: "bettle.fault.\(kind.rawValue).\(Int(Date().timeIntervalSince1970))",
+            identifier: "bettle.fault.\(kind.rawValue)",
             content: content,
             trigger: nil
         )

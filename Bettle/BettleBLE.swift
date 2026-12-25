@@ -121,6 +121,7 @@ public final class BettleBLE: NSObject {
         isForeground = active
         if active {
             idleDisconnectTask?.cancel()
+            NotificationManager.shared.clearReadyNotifications()
             warmConnect()
         } else {
             scheduleIdleDisconnectIfNeeded()
@@ -431,7 +432,12 @@ public final class BettleBLE: NSObject {
                 }
 
             case .notifyReady(let target, let unit, let holdOn):
-                NotificationManager.shared.notifyReady(targetTemp: target, unit: unit, holdOn: holdOn)
+                if !isForeground {
+                    NotificationManager.shared.notifyReady(targetTemp: target, unit: unit, holdOn: holdOn)
+                }
+
+            case .clearReadyNotification:
+                NotificationManager.shared.clearReadyNotifications()
 
             case .notifyFault(let kind, let reason, let cycles):
                 NotificationManager.shared.notifyFault(kind: kind, reason: reason, cyclesCompleted: cycles)

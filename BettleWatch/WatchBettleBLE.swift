@@ -156,7 +156,7 @@ final class WatchBettleBLE: NSObject {
                 case .error: WKInterfaceDevice.current().play(.failure)
                 }
 
-            case .notifyReady, .notifyFault, .safetyEventTriggered, .showToast:
+            case .notifyReady, .clearReadyNotification, .notifyFault, .safetyEventTriggered, .showToast:
                 break
 
             case .persist(let force):
